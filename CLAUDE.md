@@ -47,6 +47,12 @@ screenshots/            sebelum-launcher-lama.jpg, selepas-*.png
 - Font sistem (sans-serif/black), bukan Nunito (elak muat turun font). Ikon kotak = ikon sebenar app.
 - Waktu solat: semula guna kod mistick-launcher.
 
+## Status (7 Dis 2026)
+- v1 dibina & lulus CI: unit test, build, emulator API 34 1920x1200 tanpa crash. Waktu solat KDH01 dimuat turun.
+- Bug dibetulkan selepas CI pertama: (1) status akses notifikasi salah ("Perlukan akses" walaupun dah dibenarkan),
+  (2) hold & lepas tidak buka Tukar app (kawasan drop belum ada saiz) → drop_zones kini sentiasa VISIBLE alpha 0.
+- Belum diuji di tablet sebenar: YT Music ReVanced, lirik, split view Samsung.
+
 ## Isu tertunggak
 - KANAN dalam split view perlu diuji di tablet sebenar (mungkin perlu tekan swap sendiri).
 - `enabled_accessibility_services` via ADB menggantikan senarai accessibility lain.
