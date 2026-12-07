@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Launcher Kereta</string>
+    <string name="split_label">Launcher Kereta – Split view</string>
+    <string name="split_desc">Membolehkan Launcher Kereta membuka split view Samsung bila anda hold dan seret kotak app ke kiri atau kanan. Tiada data dibaca.</string>
+</resources>

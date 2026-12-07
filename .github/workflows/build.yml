@@ -1,0 +1,106 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit test + build APK
+        run: |
+          mkdir -p ci-out
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease 2>&1 | tee ci-out/build.log
+          cp app/build/outputs/apk/release/app-release.apk ci-out/launcher-kereta.apk
+
+      - name: Semak capaian API (waktu solat & lirik)
+        continue-on-error: true
+        run: |
+          curl -s -m 20 -o /dev/null -w "e-solat: %{http_code}\n" "https://www.e-solat.gov.my/index.php?r=esolatApi/TakwimSolat&period=today&zone=KDH01" | tee -a ci-out/api-check.txt || echo "e-solat: GAGAL" | tee -a ci-out/api-check.txt
+          curl -s -m 20 -o /dev/null -w "waktusolat.app: %{http_code}\n" "https://api.waktusolat.app/v2/solat/KDH01" | tee -a ci-out/api-check.txt || true
+          curl -s -m 20 -o /dev/null -w "lrclib: %{http_code}\n" "https://lrclib.net/api/search?q=hello" | tee -a ci-out/api-check.txt || true
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Uji dalam emulator Android 14 (sama versi Galaxy Tab A8), skrin 1920x1200
+      - name: Run in emulator + screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -timezone Asia/Kuala_Lumpur -skin 1920x1200
+          script: |
+            adb shell wm density 240
+            adb install -r ci-out/launcher-kereta.apk
+            adb shell cmd package set-home-activity com.emran.kereta/.MainActivity || true
+            adb shell cmd notification allow_listener com.emran.kereta/com.emran.kereta.MediaListener || true
+            adb shell settings put secure enabled_accessibility_services com.emran.kereta/com.emran.kereta.SplitService || true
+            adb shell settings put secure accessibility_enabled 1 || true
+            adb logcat -c
+            adb shell am start -n com.emran.kereta/.MainActivity
+            sleep 40
+            adb exec-out screencap -p > ci-out/home.png
+            adb shell input swipe 964 582 964 582 1600 || true
+            sleep 3
+            adb exec-out screencap -p > ci-out/picker.png
+            adb shell input keyevent KEYCODE_BACK || true
+            sleep 2
+            adb shell input motionevent DOWN 964 582 || true
+            sleep 1.6
+            adb shell input motionevent MOVE 1100 590 || true
+            adb shell input motionevent MOVE 1300 600 || true
+            adb shell input motionevent MOVE 1440 600 || true
+            sleep 1
+            adb exec-out screencap -p > ci-out/drag.png
+            adb shell input motionevent UP 1440 600 || true
+            sleep 3
+            adb exec-out screencap -p > ci-out/after-drop.png
+            adb logcat -d -b crash > ci-out/crash.log || true
+            adb logcat -d -s Kereta > ci-out/app.log || true
+            adb shell pidof com.emran.kereta > ci-out/pid.txt || echo "NOT RUNNING" > ci-out/pid.txt
+
+      - name: Publish APK (release "latest")
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Launcher Kereta (terkini)
+          body: "APK terkini dari commit ${{ github.sha }}. Download launcher-kereta.apk dan pasang di Galaxy Tab A8."
+          files: ci-out/launcher-kereta.apk
+          make_latest: true
+
+      # Simpan log & screenshot ke branch ci-out (untuk semakan)
+      - name: Push CI output
+        if: always()
+        run: |
+          mkdir -p ci-out
+          rm -f ci-out/launcher-kereta.apk
+          echo "${{ github.sha }} ${{ job.status }}" > ci-out/STATUS.txt
+          cd ci-out
+          git init -q -b ci-out
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git add -A
+          git commit -qm "CI output ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:ci-out
