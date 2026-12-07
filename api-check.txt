@@ -1,0 +1,3 @@
+e-solat: 200
+waktusolat.app: 200
+lrclib: 200
