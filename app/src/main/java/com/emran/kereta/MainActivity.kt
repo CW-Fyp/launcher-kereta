@@ -92,6 +92,9 @@ class MainActivity : Activity() {
     private var downX = 0f
     private var downY = 0f
     private var dragMoved = false
+    private var dragSlot = -1
+    private var dropHandled = false
+    private var lastAccessCheck = 0L
 
     // ---- panel tukar app: -1 = mod "Semua app" (tekan = buka) ----
     private var pickerSlot = -1
@@ -100,6 +103,10 @@ class MainActivity : Activity() {
         override fun run() {
             refreshClockAndPrayers()
             refreshMusicProgress()
+            if (!music.hasAccess && System.currentTimeMillis() - lastAccessCheck > 5_000L) {
+                lastAccessCheck = System.currentTimeMillis()
+                music.stop(); music.start()
+            }
             main.postDelayed(this, 500L)
         }
     }
@@ -384,10 +391,12 @@ class MainActivity : Activity() {
 
     private fun startTileDrag(tile: View, slot: Int) {
         dragMoved = false
-        // Kawasan KIRI/KANAN mesti "visible" sebelum seret bermula supaya terima event,
-        // tapi lutsinar dahulu: hanya muncul bila jari mula bergerak.
+        dragSlot = slot
+        dropHandled = false
+        // Kawasan KIRI/KANAN sentiasa ada (lutsinar, tidak makan sentuhan);
+        // hanya muncul bila jari mula bergerak.
+        dropZones.animate().cancel()
         dropZones.alpha = 0f
-        dropZones.visibility = View.VISIBLE
         zoneLeft.isActivated = false
         zoneRight.isActivated = false
         tile.animate().scaleX(1f).scaleY(1f).setDuration(0).start()
@@ -397,10 +406,7 @@ class MainActivity : Activity() {
             slot,
             0
         )
-        if (!ok) {
-            dropZones.visibility = View.GONE
-            openPicker(slot)
-        }
+        if (!ok) openPicker(slot)
     }
 
     private fun setupDropZones() {
@@ -424,16 +430,19 @@ class MainActivity : Activity() {
                     val slot = e.localState as Int
                     val (x, y) = screenXY(z, e)
                     val moved = dragMoved || hypot(x - downX, y - downY) > 48.dp
+                    dropHandled = true
                     // Hold & lepas di tempat sama = Tukar app. Hold & seret = split view.
                     main.post { if (moved) launchSplit(slot, toRight = z === zoneRight) else openPicker(slot) }
                     true
                 }
                 DragEvent.ACTION_DRAG_ENDED -> {
                     z.isActivated = false
-                    if (dropZones.visibility == View.VISIBLE) {
-                        dropZones.animate().alpha(0f).setDuration(120).withEndAction {
-                            dropZones.visibility = View.GONE
-                        }.start()
+                    dropZones.animate().alpha(0f).setDuration(120).start()
+                    // Hold & lepas tanpa sampai ke kawasan drop = Tukar app (sekali sahaja)
+                    if (!dropHandled && !dragMoved && dragSlot >= 0) {
+                        dropHandled = true
+                        val s = dragSlot
+                        main.post { openPicker(s) }
                     }
                     true
                 }

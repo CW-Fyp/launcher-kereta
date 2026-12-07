@@ -51,14 +51,14 @@ class MusicController(
     }
 
     fun start() {
-        hasAccess = try {
+        val sessions = try {
             msm.addOnActiveSessionsChangedListener(sessionsListener, listenerComp, main)
-            pick(msm.getActiveSessions(listenerComp))
-            true
+            msm.getActiveSessions(listenerComp)
         } catch (e: SecurityException) {
-            false
+            null
         }
-        if (!hasAccess) onChange(null)
+        hasAccess = sessions != null
+        if (sessions != null) pick(sessions) else onChange(null)
     }
 
     fun stop() {

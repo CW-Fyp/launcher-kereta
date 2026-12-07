@@ -415,8 +415,8 @@
         android:alpha="0"
         android:background="@color/scrim"
         android:orientation="horizontal"
-        android:padding="24dp"
-        android:visibility="gone">
+        android:importantForAccessibility="noHideDescendants"
+        android:padding="24dp">
 
         <LinearLayout
             android:id="@+id/zone_left"
